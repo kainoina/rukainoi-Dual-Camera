@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V2.2 Fullscreen Auto Rotate IPA
+name: Build V3.0 Ultimate Pro IPA
 
 on:
   workflow_dispatch:
@@ -11,51 +11,50 @@ permissions:
 
 jobs:
   build:
-    name: Compile V2.2 for iPhone arm64
+    name: Compile Ultimate Pro for iPhone arm64
     runs-on: xcode-27
-    timeout-minutes: 55
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack and verify V2.2
+      - name: Check and extract source archive
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V2.2-Fullscreen-AutoRotate.zip"
-          test -s "$ZIP" || { echo "Please upload $ZIP into the repository root"; exit 1; }
+          ZIP="Krukainoi-Dual-Camera-V3.0-Ultimate-Pro.zip"
+          test -s "$ZIP" || { echo "Missing $ZIP - upload it to repository root"; exit 1; }
           unzip -t "$ZIP" >/dev/null
+          mkdir -p extracted
           unzip -q "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          test -f "$ROOT/App/UI/CameraView.swift"
-          test -f "$ROOT/App/UI/ZoomDialView.swift"
+          test -f "$ROOT/App/UI/HardwareCaptureModifier.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
-          grep -q '2.2.0' "$ROOT/App/Info.plist"
-          grep -q 'updatePhysicalOrientation' "$ROOT/App/Camera/DualCameraController.swift"
-          grep -q 'fullScreenCamera' "$ROOT/App/UI/CameraView.swift"
+          test -f "$ROOT/App/Camera/FaceBeautyProcessor.swift"
+          test -f "$ROOT/App/Camera/MotionStabilizer.swift"
+          test -f "$ROOT/App/UI/ZoomDialView.swift"
+          grep -q '3.0.0' "$ROOT/App/Info.plist"
 
-      - name: Prepare XcodeGen
+      - name: Display Xcode version and prepare XcodeGen
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild -version
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
 
-      - name: Generate project
+      - name: Generate Xcode project
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Compile unsigned iPhone app
+      - name: Compile unsigned iPhone application
         shell: bash
         run: |
-          set -eo pipefail
+          set -o pipefail
           cd extracted/Krukainoi-Dual-Camera
           xcodebuild \
             -project KrukainoiDualCamera.xcodeproj \
@@ -67,9 +66,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
-            build
+            build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-      - name: Assemble unsigned IPA
+      - name: Package and validate unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
@@ -78,24 +77,36 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V2.2-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V2.2-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V3.0-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V3.0-unsigned.ipa >/dev/null
 
-      - name: Upload downloadable IPA artifact
+      - name: Upload compiled IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V2.2-IPA
-          path: dist/KrukainoiDualCamera-V2.2-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.0-IPA
+          path: dist/KrukainoiDualCamera-V3.0-unsigned.ipa
           if-no-files-found: error
 
-      - name: Publish GitHub release
+      - name: Upload build log (including on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Krukainoi-DualCamera-V3.0-Build-Log
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: Publish downloadable GitHub release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          TAG="v2.2.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V2.2-unsigned.ipa"
-          gh release create "$TAG" "$IPA" \
-            --title "Krukainoi Dual Camera $TAG - Fullscreen Auto Rotate" \
-            --notes "Experimental V2.2: borderless edge-to-edge preview; quick & arc zoom; orientation tracks the phone. Unsigned IPA for LiveContainer. Physical iPhone test required."
+          TAG="v3.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.0-unsigned.ipa"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" \
+              --title "Krukainoi Dual Camera $TAG - Ultimate Pro" \
+              --notes "Experimental unsigned iPhone IPA. Dual MultiCam, true zoom when supported, fullscreen UI, AF/AE controls, EV/WB, SteadyCam, HEVC, separate capture options. Device validation required."
+          fi
