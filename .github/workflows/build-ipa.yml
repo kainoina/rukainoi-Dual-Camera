@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V1.3 UltraSmooth IPA
+name: Build Krukainoi Dual Camera V1.4 Smooth Record IPA
 
 on:
   workflow_dispatch:
@@ -11,47 +11,56 @@ permissions:
 
 jobs:
   build:
-    name: Build iPhone V1.3
+    name: iPhone V1.4 Stable Frame Pacing
     runs-on: macos-latest
     timeout-minutes: 50
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract V1.3 ZIP
+      - name: Validate and extract V1.4 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V1.3-UltraSmooth-1080p.zip"
-          test -f "$ZIP" || {
-            echo "Upload $ZIP first"
+          ZIP="Krukainoi-Dual-Camera-V1.4-SuperSmooth.zip"
+          test -s "$ZIP" || {
+            echo "Upload $ZIP to the repository root first"
             exit 1
           }
+
+          unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
 
           ROOT="extracted/Krukainoi-Dual-Camera"
-          test -f "$ROOT/project.yml"
-          test -f "$ROOT/App/UI/MetalPreviewView.swift"
-          grep -q '1.3.0' "$ROOT/App/Info.plist"
 
-      - name: Install XcodeGen
+          test -f "$ROOT/project.yml"
+          test -f "$ROOT/App/Camera/MovieRecorder.swift"
+          test -f "$ROOT/App/Camera/DualCameraController.swift"
+          test -f "$ROOT/App/UI/MetalPreviewView.swift"
+
+          grep -q '1.4.0' "$ROOT/App/Info.plist"
+
+      - name: Prepare XcodeGen
         shell: bash
         run: |
+          set -euo pipefail
           xcodebuild -version
+
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
 
-      - name: Generate Xcode Project
+      - name: Generate iOS project
         run: |
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Build Unsigned IPA
+      - name: Build unsigned arm64 application
         shell: bash
         run: |
           set -eo pipefail
+
           cd extracted/Krukainoi-Dual-Camera
 
           xcodebuild \
@@ -66,7 +75,7 @@ jobs:
             CODE_SIGN_IDENTITY='' \
             build
 
-      - name: Package IPA
+      - name: Validate and package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
@@ -74,6 +83,7 @@ jobs:
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
 
           test -f "$APP/KrukainoiDualCamera"
+
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
 
           mkdir -p dist/Payload
@@ -81,30 +91,36 @@ jobs:
 
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V1.3-unsigned.ipa Payload
+            zip -qry \
+              KrukainoiDualCamera-V1.4-unsigned.ipa \
+              Payload
           )
 
-      - name: Upload IPA Artifact
+          unzip -t \
+            dist/KrukainoiDualCamera-V1.4-unsigned.ipa \
+            >/dev/null
+
+      - name: Store IPA as build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V1.3-IPA
-          path: dist/KrukainoiDualCamera-V1.3-unsigned.ipa
+          name: Krukainoi-DualCamera-V1.4-IPA
+          path: dist/KrukainoiDualCamera-V1.4-unsigned.ipa
           if-no-files-found: error
 
-      - name: Publish GitHub Release
+      - name: Publish downloadable GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          TAG="v1.3.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V1.3-unsigned.ipa"
+          TAG="v1.4.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V1.4-unsigned.ipa"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG" \
-              --notes "Metal GPU Preview, 1080p HEVC, Adaptive MultiCam. Experimental unsigned IPA for LiveContainer."
+              --title "Krukainoi Dual Camera $TAG - SuperSmooth" \
+              --notes "Experimental unsigned IPA V1.4 for LiveContainer. Stable frame pacing, 720p smooth mode, optional 1080p, Metal optimization and frame diagnostics."
           fi
