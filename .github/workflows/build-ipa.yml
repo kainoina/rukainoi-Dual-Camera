@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V3.2 Fluid UX IPA
+name: Build Krukainoi Dual Camera V3.2.1 Orientation-Safe IPA
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build V3.2 iPhone IPA
+    name: Build V3.2.1 iPhone IPA
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -19,18 +19,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate and extract V3.2 project
+      - name: Validate and extract V3.2.1 project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V3.2-Fluid-UX-QuickTake.zip"
+          ZIP="Krukainoi-Dual-Camera-V3.2.1-Orientation-Fix.zip"
           test -s "$ZIP" || {
             echo "Upload $ZIP at repository root first"
             exit 1
           }
           unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
-
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/UI/CameraView.swift"
@@ -38,12 +37,12 @@ jobs:
           test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
           test -f "$ROOT/App/Camera/MotionStabilizer.swift"
-
-          grep -q '3.2.0' "$ROOT/App/Info.plist"
-          grep -q 'CameraShutterGestureSurface' \
-            "$ROOT/App/UI/CameraView.swift"
-          grep -q 'beginFineZoom' \
-            "$ROOT/App/UI/CameraView.swift"
+          test -f "$ROOT/README_V321_TH.md"
+          grep -q '3.2.1' "$ROOT/App/Info.plist"
+          grep -q 'CameraShutterGestureSurface' "$ROOT/App/UI/CameraView.swift"
+          grep -q 'beginFineZoom' "$ROOT/App/UI/CameraView.swift"
+          grep -q 'selectedAspectPreset' "$ROOT/App/UI/CameraView.swift"
+          grep -q 'effectiveRatio' "$ROOT/App/UI/CameraView.swift"
 
       - name: Prepare Xcode and XcodeGen
         shell: bash
@@ -94,42 +93,40 @@ jobs:
 
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V3.2-unsigned.ipa Payload
+            zip -qry KrukainoiDualCamera-V3.2.1-unsigned.ipa Payload
           )
 
-          unzip -t \
-            dist/KrukainoiDualCamera-V3.2-unsigned.ipa \
-            >/dev/null
+          unzip -t dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa >/dev/null
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2-IPA
-          path: dist/KrukainoiDualCamera-V3.2-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.2.1-IPA
+          path: dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa
           if-no-files-found: error
 
-      - name: Upload build log for diagnostics
+      - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2-Build-Log
+          name: Krukainoi-DualCamera-V3.2.1-Build-Log
           path: build.log
           if-no-files-found: ignore
 
-      - name: Publish IPA to Releases
+      - name: Publish IPA to GitHub Releases
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          TAG="v3.2.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.2-unsigned.ipa"
+          TAG="v3.2.1.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Fluid UX" \
-              --notes "Experimental V3.2 unsigned IPA. Compact camera UI, long-press fine zoom, QuickTake video, smoother PiP controls. Physical device testing required."
+              --title "Krukainoi Dual Camera $TAG - Orientation Fix" \
+              --notes "Experimental V3.2.1 unsigned IPA: upright portrait preview, orientation-safe dual camera, and V3.2 features preserved."
           fi
