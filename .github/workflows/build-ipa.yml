@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V1.9 SmoothMotion IPA
+name: Build Krukainoi Dual Camera V2.0 Pro Zoom IPA
 
 on:
   workflow_dispatch:
@@ -11,31 +11,32 @@ permissions:
 
 jobs:
   build:
-    name: Build SmoothMotion 60 iPhone IPA
+    name: Build V2.0 Pro Zoom (iPhone arm64)
     runs-on: xcode-27
     timeout-minutes: 55
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check and extract V1.9 ZIP
+      - name: Verify and extract V2.0 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V1.9-SmoothMotion60.zip"
+          ZIP="Krukainoi-Dual-Camera-V2.0-ProZoom.zip"
           test -s "$ZIP" || {
-            echo "Upload $ZIP to repository root first"
+            echo "ERROR: Upload $ZIP to the repository root first"
             exit 1
           }
           unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
-
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
+          test -f "$ROOT/App/UI/CameraView.swift"
+          test -f "$ROOT/App/UI/ZoomDialView.swift"
           test -f "$ROOT/App/Camera/MotionStabilizer.swift"
-          grep -q '1.9.0' "$ROOT/App/Info.plist"
+          grep -q '2.0.0' "$ROOT/App/Info.plist"
 
       - name: Prepare XcodeGen
         shell: bash
@@ -46,19 +47,18 @@ jobs:
             brew install xcodegen
           fi
 
-      - name: Generate project
+      - name: Generate Xcode project
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Build unsigned arm64 app
+      - name: Build unsigned iPhone app
         shell: bash
         run: |
           set -eo pipefail
           cd extracted/Krukainoi-Dual-Camera
-
           xcodebuild \
             -project KrukainoiDualCamera.xcodeproj \
             -scheme KrukainoiDualCamera \
@@ -68,49 +68,40 @@ jobs:
             -derivedDataPath "$PWD/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' build
+            CODE_SIGN_IDENTITY='' \
+            build
 
-      - name: Package IPA
+      - name: Verify and package IPA
         shell: bash
         run: |
           set -euo pipefail
-
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
-
           test -f "$APP/KrukainoiDualCamera"
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
-
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry KrukainoiDualCamera-V2.0-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V2.0-unsigned.ipa >/dev/null
 
-          (
-            cd dist
-            zip -qry KrukainoiDualCamera-V1.9-unsigned.ipa Payload
-          )
-
-          unzip -t dist/KrukainoiDualCamera-V1.9-unsigned.ipa >/dev/null
-
-      - name: Save IPA artifact
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V1.9-IPA
-          path: dist/KrukainoiDualCamera-V1.9-unsigned.ipa
+          name: Krukainoi-DualCamera-V2.0-IPA
+          path: dist/KrukainoiDualCamera-V2.0-unsigned.ipa
           if-no-files-found: error
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
-          TAG="v1.9.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V1.9-unsigned.ipa"
-
+          TAG="v2.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V2.0-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - SmoothMotion 60" \
-              --notes "Experimental V1.9: high-FPS MultiCam, adaptive fallback, lightweight software EIS. Actual FPS depends on hardware and LiveContainer."
+              --title "Krukainoi Dual Camera $TAG - Pro Zoom" \
+              --notes "V2.0 experimental unsigned IPA: native quick zoom + fine dial, per-camera zoom, and V1.9 stabilization. Physical-device testing required."
           fi
