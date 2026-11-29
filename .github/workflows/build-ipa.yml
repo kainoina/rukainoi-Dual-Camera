@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V1.5 Free Layout IPA
+name: Build Krukainoi Dual Camera V1.6 Shutter Beauty IPA
 
 on:
   workflow_dispatch:
@@ -11,46 +11,39 @@ permissions:
 
 jobs:
   build:
-    name: Build V1.5 iPhone IPA
-    runs-on: macos-latest
+    name: Build V1.6 iPhone IPA
+    runs-on: xcode-27
     timeout-minutes: 55
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify and extract V1.5 project
+      - name: Verify and extract V1.6 project
         shell: bash
         run: |
           set -euo pipefail
-
-          ZIP="Krukainoi-Dual-Camera-V1.5-FreeLayout-120FPS.zip"
-
+          ZIP="Krukainoi-Dual-Camera-V1.6-Shutter-Beauty.zip"
           test -s "$ZIP" || {
             echo "Please upload $ZIP to repository root"
             exit 1
           }
-
           unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
-
           ROOT="extracted/Krukainoi-Dual-Camera"
-
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/Camera/FrameCompositor.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
           test -f "$ROOT/App/UI/MetalPreviewView.swift"
           test -f "$ROOT/App/UI/CameraView.swift"
-
-          grep -q '1.5.0' "$ROOT/App/Info.plist"
+          test -f "$ROOT/App/Camera/FaceBeautyProcessor.swift"
+          grep -q '1.6.0' "$ROOT/App/Info.plist"
 
       - name: Prepare XcodeGen
         shell: bash
         run: |
           set -euo pipefail
-
           xcodebuild -version
-
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
@@ -59,7 +52,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
@@ -67,9 +59,7 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-
           cd extracted/Krukainoi-Dual-Camera
-
           xcodebuild \
             -project KrukainoiDualCamera.xcodeproj \
             -scheme KrukainoiDualCamera \
@@ -86,28 +76,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
-
           test -f "$APP/KrukainoiDualCamera"
-
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
-
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V1.5-unsigned.ipa Payload
+            zip -qry KrukainoiDualCamera-V1.6-unsigned.ipa Payload
           )
-
-          unzip -t dist/KrukainoiDualCamera-V1.5-unsigned.ipa >/dev/null
+          unzip -t dist/KrukainoiDualCamera-V1.6-unsigned.ipa >/dev/null
 
       - name: Upload IPA as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V1.5-IPA
-          path: dist/KrukainoiDualCamera-V1.5-unsigned.ipa
+          name: Krukainoi-DualCamera-V1.6-IPA
+          path: dist/KrukainoiDualCamera-V1.6-unsigned.ipa
           if-no-files-found: error
 
       - name: Publish IPA release
@@ -116,14 +100,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
-          TAG="v1.5.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V1.5-unsigned.ipa"
-
+          TAG="v1.6.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V1.6-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Free Layout" \
-              --notes "Experimental V1.5 unsigned IPA: 9:16 and 16:9, movable PiP, camera swap, and adaptive MultiCam FPS."
+              --title "Krukainoi Dual Camera $TAG - Fast Shutter + Beauty" \
+              --notes "Experimental unsigned IPA V1.6: shutter control, ISO priority, face beauty, dual camera and adaptive FPS. Requires device testing."
           fi
