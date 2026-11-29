@@ -1,5 +1,4 @@
-
-name: Build Krukainoi Dual Camera V3.2.2 Landscape IPA
+name: Build Krukainoi Dual Camera V3.5 16:9 Viewfinder IPA
 
 on:
   workflow_dispatch:
@@ -11,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build V3.2.2 Landscape + Right Shutter
+    name: Build V3.5 Fixed 16:9 Viewfinder + Right Shutter
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -19,11 +18,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate and extract V3.2.2 ZIP
+      - name: Validate and extract V3.5 ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V3.2.2-Landscape-Shutter-Fix.zip"
+          ZIP="Krukainoi-Dual-Camera-V3.5-Landscape-Preview.zip"
           if [ ! -s "$ZIP" ]; then
             echo "ERROR: Upload $ZIP into repository root first"
             exit 1
@@ -36,14 +35,17 @@ jobs:
           test -f "$ROOT/App/Camera/FrameCompositor.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
           test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
-          test -f "$ROOT/Tools/verify_v322.py"
-          grep -q '3.2.2' "$ROOT/App/Info.plist"
+          test -f "$ROOT/Tools/verify_v35.py"
+          grep -Fq '3.5.0' "$ROOT/App/Info.plist"
 
       - name: Verify fixed aspect, orientation and shutter source
         shell: bash
         run: |
           set -euo pipefail
-          python3 extracted/Krukainoi-Dual-Camera/Tools/verify_v322.py
+          ROOT="extracted/Krukainoi-Dual-Camera"
+          python3 "$ROOT/Tools/verify_v35.py"
+          swiftc "$ROOT/App/UI/CameraViewportGeometry.swift" "$ROOT/Tools/ViewportTests.swift" -o /tmp/viewport-tests
+          /tmp/viewport-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -89,22 +91,22 @@ jobs:
           cp -R "$APP" dist/Payload/
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V3.2.2-unsigned.ipa Payload
+            zip -qry KrukainoiDualCamera-V3.5-unsigned.ipa Payload
           )
-          unzip -t dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa >/dev/null
+          unzip -t dist/KrukainoiDualCamera-V3.5-unsigned.ipa >/dev/null
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.2-IPA
-          path: dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.5-IPA
+          path: dist/KrukainoiDualCamera-V3.5-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload compilation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.2-Build-Log
+          name: Krukainoi-DualCamera-V3.5-Build-Log
           path: build.log
           if-no-files-found: ignore
 
@@ -114,12 +116,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.2.2.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa"
+          TAG="v3.5.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.5-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Landscape + Right Shutter" \
-              --notes "Experimental V3.2.2: 16:9 landscape output, 9:16 portrait output, no sideways subject, iPhone landscape shutter at right center, V3.2 QuickTake and dual-camera functions retained. Physical-device validation required."
+              --title "Krukainoi Dual Camera $TAG - Fixed 16:9 Viewfinder + Right Shutter" \
+              --notes "Experimental V3.5: 16:9 landscape output, 9:16 portrait output, no sideways subject, iPhone landscape shutter at right center, V3.2 QuickTake and dual-camera functions retained. Physical-device validation required."
           fi
