@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V2.0 Pro Zoom IPA
+name: Build Krukainoi Dual Camera V2.1 Instant Preview IPA
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build V2.0 Pro Zoom (iPhone arm64)
+    name: Build V2.1 Low-Latency iPhone IPA
     runs-on: xcode-27
     timeout-minutes: 55
 
@@ -19,11 +19,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify and extract V2.0 source
+      - name: Verify and extract V2.1 ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V2.0-ProZoom.zip"
+          ZIP="Krukainoi-Dual-Camera-V2.1-InstantPreview.zip"
           test -s "$ZIP" || {
             echo "ERROR: Upload $ZIP to the repository root first"
             exit 1
@@ -34,9 +34,10 @@ jobs:
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
           test -f "$ROOT/App/UI/CameraView.swift"
-          test -f "$ROOT/App/UI/ZoomDialView.swift"
+          test -f "$ROOT/App/UI/MetalPreviewView.swift"
           test -f "$ROOT/App/Camera/MotionStabilizer.swift"
-          grep -q '2.0.0' "$ROOT/App/Info.plist"
+          grep -q '2.1.0' "$ROOT/App/Info.plist"
+          grep -q 'setInstantPreview' "$ROOT/App/Camera/DualCameraController.swift"
 
       - name: Prepare XcodeGen
         shell: bash
@@ -54,7 +55,7 @@ jobs:
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Build unsigned iPhone app
+      - name: Build unsigned arm64 iPhone app
         shell: bash
         run: |
           set -eo pipefail
@@ -68,10 +69,9 @@ jobs:
             -derivedDataPath "$PWD/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' \
-            build
+            CODE_SIGN_IDENTITY='' build
 
-      - name: Verify and package IPA
+      - name: Package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
@@ -80,28 +80,28 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V2.0-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V2.0-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V2.1-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V2.1-unsigned.ipa >/dev/null
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V2.0-IPA
-          path: dist/KrukainoiDualCamera-V2.0-unsigned.ipa
+          name: Krukainoi-DualCamera-V2.1-IPA
+          path: dist/KrukainoiDualCamera-V2.1-unsigned.ipa
           if-no-files-found: error
 
-      - name: Publish GitHub release
+      - name: Publish IPA release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v2.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V2.0-unsigned.ipa"
+          TAG="v2.1.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V2.1-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Pro Zoom" \
-              --notes "V2.0 experimental unsigned IPA: native quick zoom + fine dial, per-camera zoom, and V1.9 stabilization. Physical-device testing required."
+              --title "Krukainoi Dual Camera $TAG - Instant Preview" \
+              --notes "Experimental V2.1 unsigned IPA: low-latency preview path, AVFoundation lowLatency stabilization when supported, GPU delay meter, V2.0 zoom. Test on real iPhone."
           fi
