@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V3.2.1 Orientation-Safe IPA
+name: Build Krukainoi Dual Camera V3.2.2 Landscape IPA
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build V3.2.1 iPhone IPA
+    name: Build V3.2.2 Landscape + Right Shutter
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -19,32 +19,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate and extract V3.2.1 project
+      - name: Validate and extract V3.2.2 ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V3.2.1-Orientation-Fix.zip"
-          test -s "$ZIP" || {
-            echo "Upload $ZIP at repository root first"
+          ZIP="Krukainoi-Dual-Camera-V3.2.2-Landscape-Shutter-Fix.zip"
+          if [ ! -s "$ZIP" ]; then
+            echo "ERROR: Upload $ZIP into repository root first"
             exit 1
-          }
+          fi
           unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/UI/CameraView.swift"
-          test -f "$ROOT/App/UI/ZoomPresetButton.swift"
-          test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
+          test -f "$ROOT/App/Camera/FrameCompositor.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
-          test -f "$ROOT/App/Camera/MotionStabilizer.swift"
-          test -f "$ROOT/README_V321_TH.md"
-          grep -q '3.2.1' "$ROOT/App/Info.plist"
-          grep -q 'CameraShutterGestureSurface' "$ROOT/App/UI/CameraView.swift"
-          grep -q 'beginFineZoom' "$ROOT/App/UI/CameraView.swift"
-          grep -q 'selectedAspectPreset' "$ROOT/App/UI/CameraView.swift"
-          grep -q 'effectiveRatio' "$ROOT/App/UI/CameraView.swift"
+          test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
+          test -f "$ROOT/Tools/verify_v322.py"
+          grep -q '3.2.2' "$ROOT/App/Info.plist"
 
-      - name: Prepare Xcode and XcodeGen
+      - name: Verify fixed aspect, orientation and shutter source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 extracted/Krukainoi-Dual-Camera/Tools/verify_v322.py
+
+      - name: Set up XcodeGen
         shell: bash
         run: |
           set -euo pipefail
@@ -60,12 +61,11 @@ jobs:
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Compile unsigned iPhone application
+      - name: Build unsigned arm64 iPhone application
         shell: bash
         run: |
           set -eo pipefail
           cd extracted/Krukainoi-Dual-Camera
-
           xcodebuild \
             -project KrukainoiDualCamera.xcodeproj \
             -scheme KrukainoiDualCamera \
@@ -78,55 +78,48 @@ jobs:
             CODE_SIGN_IDENTITY='' \
             build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-      - name: Package and verify unsigned IPA
+      - name: Package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
-
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
-
           test -f "$APP/KrukainoiDualCamera"
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
-
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V3.2.1-unsigned.ipa Payload
+            zip -qry KrukainoiDualCamera-V3.2.2-unsigned.ipa Payload
           )
-
-          unzip -t dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa >/dev/null
+          unzip -t dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa >/dev/null
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.1-IPA
-          path: dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.2.2-IPA
+          path: dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa
           if-no-files-found: error
 
-      - name: Upload build log
+      - name: Upload compilation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.1-Build-Log
+          name: Krukainoi-DualCamera-V3.2.2-Build-Log
           path: build.log
           if-no-files-found: ignore
 
-      - name: Publish IPA to GitHub Releases
+      - name: Publish IPA GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
-          TAG="v3.2.1.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.2.1-unsigned.ipa"
-
+          TAG="v3.2.2.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Orientation Fix" \
-              --notes "Experimental V3.2.1 unsigned IPA: upright portrait preview, orientation-safe dual camera, and V3.2 features preserved."
+              --title "Krukainoi Dual Camera $TAG - Landscape + Right Shutter" \
+              --notes "Experimental V3.2.2: 16:9 landscape output, 9:16 portrait output, no sideways subject, iPhone landscape shutter at right center, V3.2 QuickTake and dual-camera functions retained. Physical-device validation required."
           fi
