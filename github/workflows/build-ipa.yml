@@ -1,0 +1,76 @@
+
+name: Build Dual Camera IPA from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q Krukainoi-Dual-Camera-LiveContainer-Build-Kit.zip -d extracted
+          test -f extracted/Krukainoi-Dual-Camera/project.yml
+          test -f extracted/Krukainoi-Dual-Camera/App/Camera/DualCameraController.swift
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd extracted/Krukainoi-Dual-Camera
+          xcodegen generate --spec project.yml
+
+      - name: Build unsigned arm64 iPhone app
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd extracted/Krukainoi-Dual-Camera
+          xcodebuild -project KrukainoiDualCamera.xcodeproj \
+            -scheme KrukainoiDualCamera \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' build
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
+          test -f "$APP/KrukainoiDualCamera"
+          lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qr KrukainoiDualCamera-unsigned.ipa Payload)
+          unzip -l dist/KrukainoiDualCamera-unsigned.ipa | grep 'Payload/KrukainoiDualCamera.app/KrukainoiDualCamera'
+
+      - name: Save downloadable IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Krukainoi-Dual-Camera-IPA
+          path: dist/KrukainoiDualCamera-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dist/KrukainoiDualCamera-unsigned.ipa \
+            --title "Krukainoi Dual Camera ${TAG} (unsigned IPA)" \
+            --notes "Unsigned experimental IPA for LiveContainer. Physical-device compatibility is not yet verified."
