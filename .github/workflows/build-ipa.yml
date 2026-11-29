@@ -1,5 +1,5 @@
 
-name: Build Krukainoi Dual Camera V2.1.1 Fixed IPA
+name: Build Krukainoi Dual Camera V2.2 Fullscreen Auto Rotate IPA
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Fix iOS Availability and Build IPA
+    name: Compile V2.2 for iPhone arm64
     runs-on: xcode-27
     timeout-minutes: 55
 
@@ -19,57 +19,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract existing V2.1 source ZIP
+      - name: Unpack and verify V2.2
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V2.1-InstantPreview.zip"
-          test -s "$ZIP" || { echo "Missing $ZIP in repository root"; exit 1; }
+          ZIP="Krukainoi-Dual-Camera-V2.2-Fullscreen-AutoRotate.zip"
+          test -s "$ZIP" || { echo "Please upload $ZIP into the repository root"; exit 1; }
           unzip -t "$ZIP" >/dev/null
           unzip -q "$ZIP" -d extracted
-          test -f extracted/Krukainoi-Dual-Camera/project.yml
-          test -f extracted/Krukainoi-Dual-Camera/App/Camera/DualCameraController.swift
-
-      - name: Fix lowLatency availability for iOS 17-25
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          import plistlib
-
-          root = Path('extracted/Krukainoi-Dual-Camera')
-          path = root / 'App/Camera/DualCameraController.swift'
-          swift = path.read_text(encoding='utf-8')
-
-          before1 = '''        if instantPreviewOn {
-                      candidates = [.lowLatency, .standard]
-                  } else {'''
-          after1 = '''        if instantPreviewOn {
-                      if #available(iOS 26.0, *) {
-                          candidates = [.lowLatency, .standard]
-                      } else {
-                          candidates = [.standard]
-                      }
-                  } else {'''
-          before2 = '''                    if mode == .lowLatency { return "Low Latency" }'''
-          after2 = '''                    if #available(iOS 26.0, *) {
-                                  if mode == .lowLatency { return "Low Latency" }
-                              }'''
-          if swift.count(before1) != 1 or swift.count(before2) != 1:
-              raise SystemExit('Source changed: expected patterns missing; stop safely')
-          swift = swift.replace(before1, after1, 1).replace(before2, after2, 1)
-          path.write_text(swift, encoding='utf-8')
-
-          plist_path = root / 'App/Info.plist'
-          with plist_path.open('rb') as f:
-              info = plistlib.load(f)
-          info['CFBundleShortVersionString'] = '2.1.1'
-          info['CFBundleVersion'] = '211'
-          with plist_path.open('wb') as f:
-              plistlib.dump(info, f)
-          print('Patched iOS 26 availability guards and updated version 2.1.1')
-          PYCODE
+          ROOT="extracted/Krukainoi-Dual-Camera"
+          test -f "$ROOT/project.yml"
+          test -f "$ROOT/App/UI/CameraView.swift"
+          test -f "$ROOT/App/UI/ZoomDialView.swift"
+          test -f "$ROOT/App/Camera/DualCameraController.swift"
+          grep -q '2.2.0' "$ROOT/App/Info.plist"
+          grep -q 'updatePhysicalOrientation' "$ROOT/App/Camera/DualCameraController.swift"
+          grep -q 'fullScreenCamera' "$ROOT/App/UI/CameraView.swift"
 
       - name: Prepare XcodeGen
         shell: bash
@@ -80,14 +45,14 @@ jobs:
             brew install xcodegen
           fi
 
-      - name: Generate Xcode project
+      - name: Generate project
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
-      - name: Build unsigned arm64 iPhone app
+      - name: Compile unsigned iPhone app
         shell: bash
         run: |
           set -eo pipefail
@@ -104,7 +69,7 @@ jobs:
             CODE_SIGN_IDENTITY='' \
             build
 
-      - name: Package unsigned IPA
+      - name: Assemble unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
@@ -113,24 +78,24 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V2.1.1-fixed-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V2.1.1-fixed-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V2.2-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V2.2-unsigned.ipa >/dev/null
 
-      - name: Upload IPA artifact
+      - name: Upload downloadable IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V2.1.1-Fixed-IPA
-          path: dist/KrukainoiDualCamera-V2.1.1-fixed-unsigned.ipa
+          name: Krukainoi-DualCamera-V2.2-IPA
+          path: dist/KrukainoiDualCamera-V2.2-unsigned.ipa
           if-no-files-found: error
 
-      - name: Publish downloadable IPA release
-        shell: bash
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
-          TAG="v2.1.1-fixed-${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V2.1.1-fixed-unsigned.ipa"
+          TAG="v2.2.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V2.2-unsigned.ipa"
           gh release create "$TAG" "$IPA" \
-            --title "Krukainoi Dual Camera $TAG" \
-            --notes "Fixes iOS availability checks for AVFoundation lowLatency stabilization. Unsigned IPA for LiveContainer; test on device."
+            --title "Krukainoi Dual Camera $TAG - Fullscreen Auto Rotate" \
+            --notes "Experimental V2.2: borderless edge-to-edge preview; quick & arc zoom; orientation tracks the phone. Unsigned IPA for LiveContainer. Physical iPhone test required."
