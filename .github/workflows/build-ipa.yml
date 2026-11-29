@@ -1,4 +1,4 @@
-name: Build Krukainoi Dual Camera V3.5 16:9 Viewfinder IPA
+name: Build Krukainoi Dual Camera V3.5 Fixed IPA
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build V3.5 Fixed 16:9 Viewfinder + Right Shutter
+    name: Build V3.5 Fixed 16-9 Camera
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -22,52 +22,172 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           ZIP="Krukainoi-Dual-Camera-V3.5-Landscape-Preview.zip"
+
           if [ ! -s "$ZIP" ]; then
             echo "ERROR: Upload $ZIP into repository root first"
             exit 1
           fi
+
           unzip -t "$ZIP" >/dev/null
-          unzip -q "$ZIP" -d extracted
+          mkdir -p extracted
+          unzip -oq "$ZIP" -d extracted
+
           ROOT="extracted/Krukainoi-Dual-Camera"
+
           test -f "$ROOT/project.yml"
           test -f "$ROOT/App/UI/CameraView.swift"
           test -f "$ROOT/App/Camera/FrameCompositor.swift"
           test -f "$ROOT/App/Camera/DualCameraController.swift"
-          test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
+          test -f "$ROOT/App/UI/CameraViewportGeometry.swift"
+          test -f "$ROOT/Tools/ViewportTests.swift"
           test -f "$ROOT/Tools/verify_v35.py"
+
           grep -Fq '3.5.0' "$ROOT/App/Info.plist"
 
-      - name: Verify fixed aspect, orientation and shutter source
+      - name: Fix Swift CoreGraphics and CGRect
         shell: bash
         run: |
           set -euo pipefail
+
           ROOT="extracted/Krukainoi-Dual-Camera"
+
+          cat > "$ROOT/App/UI/CameraViewportGeometry.swift" <<'SWIFT'
+          import Foundation
+          import CoreGraphics
+
+          enum CameraViewportGeometry {
+              static func frame(
+                  in size: CGSize,
+                  aspect: CGFloat,
+                  portraitWide: Bool,
+                  topInset: CGFloat,
+                  bottomInset: CGFloat
+              ) -> CGRect {
+
+                  guard size.width > 0,
+                        size.height > 0,
+                        aspect > 0 else {
+                      return CGRect(
+                          x: 0,
+                          y: 0,
+                          width: 0,
+                          height: 0
+                      )
+                  }
+
+                  let top: CGFloat = portraitWide
+                      ? min(size.height * 0.30, topInset + 66)
+                      : 0
+
+                  let bottom: CGFloat = portraitWide
+                      ? min(size.height * 0.46, bottomInset + 180)
+                      : 0
+
+                  let available: CGFloat = max(
+                      0,
+                      size.height - top - bottom
+                  )
+
+                  let width: CGFloat = min(
+                      size.width,
+                      available * aspect
+                  )
+
+                  let height: CGFloat = width / aspect
+                  let halfHeight: CGFloat = height / 2
+
+                  let center: CGFloat = size.height / 2
+                  let lower: CGFloat = top + halfHeight
+
+                  let upper: CGFloat =
+                      size.height - bottom - halfHeight
+
+                  let midY: CGFloat = min(
+                      max(center, lower),
+                      upper
+                  )
+
+                  let x: CGFloat =
+                      (size.width - width) / 2
+
+                  let y: CGFloat =
+                      midY - halfHeight
+
+                  return CGRect(
+                      x: x,
+                      y: y,
+                      width: width,
+                      height: height
+                  )
+              }
+          }
+          SWIFT
+
+          python3 - "$ROOT/Tools/ViewportTests.swift" <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+
+          if "import CoreGraphics" not in s:
+              s = "import CoreGraphics\n" + s
+
+          p.write_text(s)
+
+          print("Swift CoreGraphics patch completed.")
+          PY
+
+      - name: Verify V3.5 source and geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ROOT="extracted/Krukainoi-Dual-Camera"
+
           python3 "$ROOT/Tools/verify_v35.py"
-          swiftc "$ROOT/App/UI/CameraViewportGeometry.swift" "$ROOT/Tools/ViewportTests.swift" -o /tmp/viewport-tests
+
+          xcrun --sdk macosx swiftc \
+            "$ROOT/App/UI/CameraViewportGeometry.swift" \
+            "$ROOT/Tools/ViewportTests.swift" \
+            -o /tmp/viewport-tests
+
           /tmp/viewport-tests
 
-      - name: Set up XcodeGen
+      - name: Set up Xcode and XcodeGen
         shell: bash
         run: |
           set -euo pipefail
+
           xcodebuild -version
+          swift --version
+
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
+
+          xcodegen --version
 
       - name: Generate Xcode project
         shell: bash
         run: |
           set -euo pipefail
+
           cd extracted/Krukainoi-Dual-Camera
+
           xcodegen generate --spec project.yml
+
+          test -d KrukainoiDualCamera.xcodeproj
 
       - name: Build unsigned arm64 iPhone application
         shell: bash
         run: |
           set -eo pipefail
+
           cd extracted/Krukainoi-Dual-Camera
+
           xcodebuild \
             -project KrukainoiDualCamera.xcodeproj \
             -scheme KrukainoiDualCamera \
@@ -78,28 +198,39 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
+            ARCHS=arm64 \
             build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
+
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
+
+          test -d "$APP"
           test -f "$APP/KrukainoiDualCamera"
+
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
+
           mkdir -p dist/Payload
+
           cp -R "$APP" dist/Payload/
+
           (
             cd dist
-            zip -qry KrukainoiDualCamera-V3.5-unsigned.ipa Payload
+            zip -qry KrukainoiDualCamera-V3.5-Fixed-unsigned.ipa Payload
           )
-          unzip -t dist/KrukainoiDualCamera-V3.5-unsigned.ipa >/dev/null
+
+          unzip -t dist/KrukainoiDualCamera-V3.5-Fixed-unsigned.ipa
+
+          ls -lh dist/*.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.5-IPA
-          path: dist/KrukainoiDualCamera-V3.5-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.5-Fixed-IPA
+          path: dist/KrukainoiDualCamera-V3.5-Fixed-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload compilation diagnostics
@@ -116,12 +247,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.5.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.5-unsigned.ipa"
+
+          TAG="v3.5.0-fixed.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.5-Fixed-unsigned.ipa"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
+
             gh release upload "$TAG" "$IPA" --clobber
+
           else
+
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Fixed 16:9 Viewfinder + Right Shutter" \
-              --notes "Experimental V3.5: 16:9 landscape output, 9:16 portrait output, no sideways subject, iPhone landscape shutter at right center, V3.2 QuickTake and dual-camera functions retained. Physical-device validation required."
+              --title "Krukainoi Dual Camera V3.5 Fixed" \
+              --notes "V3.5 CoreGraphics and CGRect compiler fix. Fixed 16:9 landscape viewfinder, portrait UI, landscape right shutter, QuickTake, dual camera and existing camera features. Physical-device validation required."
+
           fi
+
+          echo "IPA published successfully."
