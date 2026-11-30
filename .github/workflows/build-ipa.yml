@@ -1,5 +1,4 @@
-
-name: Build Krukainoi Dual Camera V3.2.2 Landscape IPA
+name: Build Krukainoi Dual Camera V3.6.1 MAX Quick EV IPA
 
 on:
   workflow_dispatch:
@@ -11,115 +10,109 @@ permissions:
 
 jobs:
   build:
-    name: Build V3.2.2 Landscape + Right Shutter
     runs-on: xcode-27
     timeout-minutes: 60
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Validate and extract V3.2.2 ZIP
+      - name: Extract V3.6.1 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V3.2.2-Landscape-Shutter-Fix.zip"
-          if [ ! -s "$ZIP" ]; then
-            echo "ERROR: Upload $ZIP into repository root first"
-            exit 1
-          fi
+          ZIP="Krukainoi-Dual-Camera-V3.6.1-MAX-Quick-EV.zip"
+          test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
-          unzip -q "$ZIP" -d extracted
+          unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          test -f "$ROOT/App/UI/CameraView.swift"
-          test -f "$ROOT/App/Camera/FrameCompositor.swift"
-          test -f "$ROOT/App/Camera/DualCameraController.swift"
-          test -f "$ROOT/App/UI/CameraShutterGestureSurface.swift"
-          test -f "$ROOT/Tools/verify_v322.py"
-          grep -q '3.2.2' "$ROOT/App/Info.plist"
+          grep -Fq '3.6.1' "$ROOT/App/Info.plist"
 
-      - name: Verify fixed aspect, orientation and shutter source
+      - name: Verify V3.6.1 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
-          python3 extracted/Krukainoi-Dual-Camera/Tools/verify_v322.py
+          cd extracted/Krukainoi-Dual-Camera
+
+          python3 Tools/verify_v361.py
+
+          xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
+          /tmp/viewport-tests
+
+          xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
+          /tmp/quality-tests
 
       - name: Set up XcodeGen
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild -version
+
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
 
-      - name: Generate Xcode project
+          cd extracted/Krukainoi-Dual-Camera
+          xcodegen generate --spec project.yml
+
+      - name: Build unsigned arm64 application
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-          xcodegen generate --spec project.yml
 
-      - name: Build unsigned arm64 iPhone application
-        shell: bash
-        run: |
-          set -eo pipefail
-          cd extracted/Krukainoi-Dual-Camera
-          xcodebuild \
-            -project KrukainoiDualCamera.xcodeproj \
-            -scheme KrukainoiDualCamera \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
+          xcodebuild -project KrukainoiDualCamera.xcodeproj \
+            -scheme KrukainoiDualCamera -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath "$PWD/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' \
-            build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+            CODE_SIGN_IDENTITY='' ARCHS=arm64 build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-      - name: Package unsigned IPA
+      - name: Package IPA
         shell: bash
         run: |
           set -euo pipefail
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
+
           test -f "$APP/KrukainoiDualCamera"
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
+
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (
-            cd dist
-            zip -qry KrukainoiDualCamera-V3.2.2-unsigned.ipa Payload
-          )
-          unzip -t dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa >/dev/null
 
-      - name: Upload IPA artifact
+          (cd dist && zip -qry KrukainoiDualCamera-V3.6.1-unsigned.ipa Payload)
+
+          unzip -t dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa >/dev/null
+
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.2-IPA
-          path: dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.6.1-IPA
+          path: dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa
           if-no-files-found: error
 
-      - name: Upload compilation diagnostics
+      - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.2.2-Build-Log
+          name: Krukainoi-DualCamera-V3.6.1-Build-Log
           path: build.log
           if-no-files-found: ignore
 
-      - name: Publish IPA GitHub Release
+      - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.2.2.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.2.2-unsigned.ipa"
+
+          TAG="v3.6.1.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Landscape + Right Shutter" \
-              --notes "Experimental V3.2.2: 16:9 landscape output, 9:16 portrait output, no sideways subject, iPhone landscape shutter at right center, V3.2 QuickTake and dual-camera functions retained. Physical-device validation required."
+              --title "Krukainoi Dual Camera $TAG - MAX Quick EV" \
+              --notes "V3.6.1: MAX speed-priority capture, separate HEIF export queue, direct EV controls. Physical-device validation required."
           fi
