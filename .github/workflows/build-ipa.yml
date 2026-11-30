@@ -1,4 +1,4 @@
-name: Build Krukainoi Dual Camera V3.6.1 MAX Quick EV IPA
+name: Build Krukainoi Dual Camera V3.8 Independent Orientation + Quick EV IPA
 
 on:
   workflow_dispatch:
@@ -15,28 +15,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V3.6.1 source
+      - name: Extract V3.8 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V3.6.1-MAX-Quick-EV.zip"
+          ZIP="Krukainoi-Dual-Camera-V3.8-Independent-Orientation-EV.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '3.6.1' "$ROOT/App/Info.plist"
+          grep -Fq '3.8.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V3.6.1 layout and quality controls
+      - name: Verify V3.8 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v361.py
+          python3 Tools/verify_v38.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
           /tmp/quality-tests
+          xcrun --sdk macosx swiftc App/Camera/IndependentFraming.swift Tools/IndependentFramingTests.swift -o /tmp/framing-tests
+          /tmp/framing-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -70,21 +72,21 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V3.6.1-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V3.8-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V3.8-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.6.1-IPA
-          path: dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa
+          name: Krukainoi-DualCamera-V3.8-IPA
+          path: dist/KrukainoiDualCamera-V3.8-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V3.6.1-Build-Log
+          name: Krukainoi-DualCamera-V3.8-Build-Log
           path: build.log
           if-no-files-found: ignore
 
@@ -94,12 +96,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.6.1.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa"
+          TAG="v3.8.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V3.8-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - MAX Quick EV" \
-              --notes "V3.6.1: MAX speed-priority capture, separate HEIF export queue, direct EV controls. Physical-device validation required."
+              --title "Krukainoi Dual Camera $TAG - Independent Orientation + Quick EV" \
+              --notes "V3.8: Independent rear/front framing, tap-to-toggle aspect, quick EV plus/minus, MAX speed-priority capture. Physical-device validation required."
           fi
