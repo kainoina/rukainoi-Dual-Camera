@@ -32,12 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-
           python3 Tools/verify_v361.py
-
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
-
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
           /tmp/quality-tests
 
@@ -46,11 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
-
           cd extracted/Krukainoi-Dual-Camera
           xcodegen generate --spec project.yml
 
@@ -59,13 +54,11 @@ jobs:
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-
           xcodebuild -project KrukainoiDualCamera.xcodeproj \
             -scheme KrukainoiDualCamera -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath "$PWD/DerivedData" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' ARCHS=arm64 build 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Package IPA
@@ -73,15 +66,11 @@ jobs:
         run: |
           set -euo pipefail
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
-
           test -f "$APP/KrukainoiDualCamera"
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
-
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-
           (cd dist && zip -qry KrukainoiDualCamera-V3.6.1-unsigned.ipa Payload)
-
           unzip -t dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa >/dev/null
 
       - name: Upload IPA
@@ -105,10 +94,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
           TAG="v3.6.1.${GITHUB_RUN_NUMBER}"
           IPA="dist/KrukainoiDualCamera-V3.6.1-unsigned.ipa"
-
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
