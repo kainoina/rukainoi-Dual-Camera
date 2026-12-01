@@ -1,4 +1,4 @@
-name: Build Krukainoi Dual Camera V5.1.1 Exposure and Single Capture IPA
+name: Build Krukainoi Dual Camera V5.2 YUV Metal Performance IPA
 
 on:
   workflow_dispatch:
@@ -15,24 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V5.1.1 source
+      - name: Extract V5.2 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V5.1.1-Exposure-Single-Capture.zip"
+          ZIP="Krukainoi-Dual-Camera-V5.2-YUV-Metal-Performance.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '5.1.1' "$ROOT/App/Info.plist"
+          grep -Fq '5.2.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V5.1.1 layout and quality controls
+      - name: Verify V5.2 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v511.py
+          python3 Tools/verify_v52.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -51,6 +51,8 @@ jobs:
           /tmp/pro-assist-tests
           xcrun --sdk macosx swiftc App/Camera/NativeExposurePolicy.swift Tools/NativeExposureTests.swift -o /tmp/native-exp-tests
           /tmp/native-exp-tests
+          xcrun --sdk macosx swiftc App/Camera/VideoPerformancePolicy.swift Tools/VideoPerformanceTests.swift -o /tmp/video-performance-tests
+          /tmp/video-performance-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -84,21 +86,21 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V5.1.1-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V5.1.1-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V5.2-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V5.2-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.1.1-IPA
-          path: dist/KrukainoiDualCamera-V5.1.1-unsigned.ipa
+          name: Krukainoi-DualCamera-V5.2-IPA
+          path: dist/KrukainoiDualCamera-V5.2-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.1.1-Build-Log
+          name: Krukainoi-DualCamera-V5.2-Build-Log
           path: build.log
           if-no-files-found: ignore
 
@@ -108,12 +110,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v5.1.1.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V5.1.1-unsigned.ipa"
+          TAG="v5.2.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V5.2-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Exposure and Single Capture" \
-              --notes "V5.1.1: Wait for native still exposure to settle; reapply metering after session start; save one asset in single-camera mode. Retains V5.1 tools and MAX quality. Device validation required."
+              --title "Krukainoi Dual Camera $TAG - YUV Metal Performance" \
+              --notes "V5.2: Optional probed YUV 420v writer path with BGRA compatibility mode, encoder pressure diagnostics, thermal preview limits. Preserves V5.1.1 exposure and single capture. Device validation required."
           fi
