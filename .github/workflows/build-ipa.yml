@@ -1,4 +1,4 @@
-name: Build Krukainoi Dual Camera V5.3 Natural Beauty Pro Media IPA
+name: Build Krukainoi Dual Camera V5.4 Icon Menu Beauty Performance IPA
 
 on:
   workflow_dispatch:
@@ -15,24 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V5.3 source
+      - name: Extract V5.4 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V5.3-Natural-Beauty-Pro-Media.zip"
+          ZIP="Krukainoi-Dual-Camera-V5.4-Icon-Menu-Beauty-Performance.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '5.3.0' "$ROOT/App/Info.plist"
+          grep -Fq '5.4.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V5.3 layout and quality controls
+      - name: Verify V5.4 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v53.py
+          python3 Tools/verify_v54.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -88,21 +88,21 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V5.3-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V5.3-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V5.4-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V5.4-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.3-IPA
-          path: dist/KrukainoiDualCamera-V5.3-unsigned.ipa
+          name: Krukainoi-DualCamera-V5.4-IPA
+          path: dist/KrukainoiDualCamera-V5.4-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.3-Build-Log
+          name: Krukainoi-DualCamera-V5.4-Build-Log
           path: build.log
           if-no-files-found: ignore
 
@@ -112,12 +112,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v5.3.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V5.3-unsigned.ipa"
+          TAG="v5.4.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V5.4-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Natural Beauty Pro Media" \
-              --notes "V5.3: Natural Beauty with face landmarks and protected detail, Classic option, optional ProRAW single rear MAX and ProRes 422 SDR single camera. HDR not enabled. Device validation required."
+              --title "Krukainoi Dual Camera $TAG - Icon Menu Beauty Performance" \
+              --notes "V5.4: nine-dot icon menu, Natural Beauty per-camera detection and still re-detection, processed preview routing, GPU face ROI, preserved MAX and single-file behavior. Device validation required."
           fi
