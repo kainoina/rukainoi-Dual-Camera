@@ -1,11 +1,11 @@
-name: Build Krukainoi Dual Camera V5.8 Fast Shutter Native Photo IPA
+name: Build Krukainoi Dual Camera V7.0 Ultimate Camera IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - Krukainoi-Dual-Camera-V5.8-Fast-Shutter-Native-Photo.zip
+      - Krukainoi-Dual-Camera-V7.0-Ultimate-Camera.zip
       - .github/workflows/build-ipa.yml
 
 permissions:
@@ -18,25 +18,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V5.8 source
+      - name: Extract V7.0 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V5.8-Fast-Shutter-Native-Photo.zip"
+          ZIP="Krukainoi-Dual-Camera-V7.0-Ultimate-Camera.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
+          rm -rf extracted
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '5.8.0' "$ROOT/App/Info.plist"
+          grep -Fq '7.0.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V5.8 layout and quality controls
+      - name: Verify V7.0 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           exec > >(tee "$GITHUB_WORKSPACE/verify.log") 2>&1
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v58.py
+          python3 Tools/verify_v70.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -67,6 +68,8 @@ jobs:
           /tmp/low-light-tests
           xcrun --sdk macosx swiftc App/Camera/StillCapturePolicy.swift Tools/StillCaptureTests.swift -o /tmp/still-capture-tests
           /tmp/still-capture-tests
+          xcrun --sdk macosx swiftc App/Camera/UltimatePolicy.swift Tools/UltimateTests.swift -o /tmp/ultimate-tests
+          /tmp/ultimate-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -100,21 +103,21 @@ jobs:
           lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V5.8-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V5.8-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V7.0-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V7.0-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.8-IPA
-          path: dist/KrukainoiDualCamera-V5.8-unsigned.ipa
+          name: Krukainoi-DualCamera-V7.0-IPA
+          path: dist/KrukainoiDualCamera-V7.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V5.8-Build-Log
+          name: Krukainoi-DualCamera-V7.0-Build-Log
           path: |
             build.log
             verify.log
@@ -126,12 +129,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v5.8.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V5.8-unsigned.ipa"
+          TAG="v7.0.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V7.0-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Fast Shutter Native Photo" \
-              --notes "V5.8: optional Fast Ready, supported native photo dimensions, native rear flash, still detail adjustment. Includes V5.7 Night Enhance and previous functionality. Hardware validation required."
+              --title "Krukainoi Dual Camera $TAG - Ultimate Camera" \
+              --notes "V7.0: cumulative V5.8 base plus experimental Photo Studio, offline Capture Studio, native Log and high FPS modes, audio meter and stabilization. Feature-specific device validation required; no claim of Apple parity."
           fi
