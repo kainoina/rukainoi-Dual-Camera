@@ -1,11 +1,11 @@
-name: Build Krukainoi Dual Camera V8.2 Shutter Audio and Exposure Fix IPA
+name: Build Krukainoi Dual Camera V9.0 Ultimate Image Quality IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - Krukainoi-Dual-Camera-V8.2-Shutter-Audio-Exposure-Fix.zip
+      - Krukainoi-Dual-Camera-V9.0-Ultimate-Image-Quality.zip
       - .github/workflows/build-ipa.yml
 
 concurrency:
@@ -32,29 +32,29 @@ jobs:
             echo '::error::Expected Xcode 27.x on the runner'
             exit 1
           fi
-          test -s Krukainoi-Dual-Camera-V8.2-Shutter-Audio-Exposure-Fix.zip || { echo '::error::Upload the exact V8.2 ZIP and run this workflow again'; exit 1; }
-          shasum -a 256 Krukainoi-Dual-Camera-V8.2-Shutter-Audio-Exposure-Fix.zip
+          test -s Krukainoi-Dual-Camera-V9.0-Ultimate-Image-Quality.zip || { echo '::error::Upload the exact V9.0 ZIP and run this workflow again'; exit 1; }
+          shasum -a 256 Krukainoi-Dual-Camera-V9.0-Ultimate-Image-Quality.zip
 
-      - name: Extract V8.2 source
+      - name: Extract V9.0 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V8.2-Shutter-Audio-Exposure-Fix.zip"
+          ZIP="Krukainoi-Dual-Camera-V9.0-Ultimate-Image-Quality.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           rm -rf extracted
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '8.2.0' "$ROOT/App/Info.plist"
+          grep -Fq '9.0.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V8.2 layout and quality controls
+      - name: Verify V9.0 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           exec > >(tee "$GITHUB_WORKSPACE/verify.log") 2>&1
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v82.py
+          python3 Tools/verify_v90.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -95,6 +95,8 @@ jobs:
           /tmp/camera-stream-tests
           xcrun --sdk macosx swiftc App/Camera/AdaptiveCameraPolicy.swift App/Camera/ThermalStabilityPolicy.swift App/Camera/CameraStreamPolicy.swift Tools/AdaptiveCameraTests.swift -o /tmp/adaptive-camera-tests
           /tmp/adaptive-camera-tests
+          xcrun --sdk macosx swiftc App/Camera/ImageQualityPolicy.swift Tools/ImageQualityTests.swift -o /tmp/image-quality-tests
+          /tmp/image-quality-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -129,21 +131,21 @@ jobs:
           lipo -verify_arch arm64 "$APP/KrukainoiDualCamera"
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V8.2-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V8.2-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V9.0-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V9.0-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V8.2-IPA
-          path: dist/KrukainoiDualCamera-V8.2-unsigned.ipa
+          name: Krukainoi-DualCamera-V9.0-IPA
+          path: dist/KrukainoiDualCamera-V9.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V8.2-Build-Log
+          name: Krukainoi-DualCamera-V9.0-Build-Log
           path: |
             build.log
             verify.log
@@ -155,12 +157,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v8.2.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V8.2-unsigned.ipa"
+          TAG="v9.0.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V9.0-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Shutter Audio and Exposure Fix" \
-              --notes "V8.2: guarded custom exposure with supported Auto ISO or fixed ISO fallback; retained AVAudioPlayer shutter feedback for normal and MAX photos, test sound in settings. Device validation required."
+              --title "Krukainoi Dual Camera $TAG - Ultimate Image Quality" \
+              --notes "V9.0: native still routing, original file option, texture retention, motion-aware night stack, native SDR video, optional MAX bitrate. Device validation required; composite HDR remains SDR."
           fi
