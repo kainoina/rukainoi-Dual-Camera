@@ -1,11 +1,11 @@
-name: Build Krukainoi Dual Camera V8.0 Adaptive Stability and Quality IPA
+name: Build Krukainoi Dual Camera V8.1 Direct Settings Icons IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip
+      - Krukainoi-Dual-Camera-V8.1-Direct-Settings-Icons.zip
       - .github/workflows/build-ipa.yml
 
 concurrency:
@@ -32,29 +32,29 @@ jobs:
             echo '::error::Expected Xcode 27.x on the runner'
             exit 1
           fi
-          test -s Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip || { echo '::error::Upload the exact V8.0 ZIP and run this workflow again'; exit 1; }
-          shasum -a 256 Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip
+          test -s Krukainoi-Dual-Camera-V8.1-Direct-Settings-Icons.zip || { echo '::error::Upload the exact V8.1 ZIP and run this workflow again'; exit 1; }
+          shasum -a 256 Krukainoi-Dual-Camera-V8.1-Direct-Settings-Icons.zip
 
-      - name: Extract V8.0 source
+      - name: Extract V8.1 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip"
+          ZIP="Krukainoi-Dual-Camera-V8.1-Direct-Settings-Icons.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           rm -rf extracted
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '8.0.0' "$ROOT/App/Info.plist"
+          grep -Fq '8.1.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V8.0 layout and quality controls
+      - name: Verify V8.1 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           exec > >(tee "$GITHUB_WORKSPACE/verify.log") 2>&1
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v80.py
+          python3 Tools/verify_v81.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -128,21 +128,21 @@ jobs:
           lipo -verify_arch arm64 "$APP/KrukainoiDualCamera"
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V8.0-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V8.0-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V8.1-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V8.1-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V8.0-IPA
-          path: dist/KrukainoiDualCamera-V8.0-unsigned.ipa
+          name: Krukainoi-DualCamera-V8.1-IPA
+          path: dist/KrukainoiDualCamera-V8.1-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V8.0-Build-Log
+          name: Krukainoi-DualCamera-V8.1-Build-Log
           path: |
             build.log
             verify.log
@@ -154,12 +154,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v8.0.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V8.0-unsigned.ipa"
+          TAG="v8.1.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V8.1-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Adaptive Stability and Quality" \
-              --notes "V8.0: adaptive live preview workload, thermal-aware Beauty detection, active-stream pressure, coalesced thermal refresh, exact-version build workflow. Retains V7.7 stream gating and V7.6 Photos changes. Device validation required."
+              --title "Krukainoi Dual Camera $TAG - Direct Settings Icons" \
+              --notes "V8.1: direct settings tiles, fixed tab bar, reusable controls; retains V8.0 camera engine and safe Xcode version check. Device validation required."
           fi
