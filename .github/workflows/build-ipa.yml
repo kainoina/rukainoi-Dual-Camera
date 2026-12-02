@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip
+      - .github/workflows/build-ipa.yml
 
 concurrency:
   group: krukainoi-ipa-${{ github.ref }}
@@ -25,8 +26,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -version | grep -Eq '^Xcode 27([.]|$)'
+          XCODE_VERSION="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_VERSION"
+          if ! grep -Eq '^Xcode 27([.]|$)' <<< "$XCODE_VERSION"; then
+            echo '::error::Expected Xcode 27.x on the runner'
+            exit 1
+          fi
           test -s Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip || { echo '::error::Upload the exact V8.0 ZIP and run this workflow again'; exit 1; }
           shasum -a 256 Krukainoi-Dual-Camera-V8.0-Ultimate-Stability.zip
 
@@ -120,7 +125,7 @@ jobs:
           set -euo pipefail
           APP="$PWD/extracted/Krukainoi-Dual-Camera/DerivedData/Build/Products/Release-iphoneos/KrukainoiDualCamera.app"
           test -f "$APP/KrukainoiDualCamera"
-          lipo -info "$APP/KrukainoiDualCamera" | grep -q arm64
+          lipo -verify_arch arm64 "$APP/KrukainoiDualCamera"
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
           (cd dist && zip -qry KrukainoiDualCamera-V8.0-unsigned.ipa Payload)
