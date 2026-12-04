@@ -1,11 +1,11 @@
-name: Build Krukainoi Dual Camera V9.8 Focus Performance IPA
+name: Build Krukainoi Dual Camera V10.0 Energy Quality IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - Krukainoi-Dual-Camera-V9.8-Focus-Performance.zip
+      - Krukainoi-Dual-Camera-V10.0-Energy-Quality.zip
       - .github/workflows/build-ipa.yml
 
 concurrency:
@@ -32,29 +32,29 @@ jobs:
             echo '::error::Expected Xcode 27.x on the runner'
             exit 1
           fi
-          test -s Krukainoi-Dual-Camera-V9.8-Focus-Performance.zip || { echo '::error::Upload the exact V9.8 ZIP and run this workflow again'; exit 1; }
-          shasum -a 256 Krukainoi-Dual-Camera-V9.8-Focus-Performance.zip
+          test -s Krukainoi-Dual-Camera-V10.0-Energy-Quality.zip || { echo '::error::Upload the exact V10.0 ZIP and run this workflow again'; exit 1; }
+          shasum -a 256 Krukainoi-Dual-Camera-V10.0-Energy-Quality.zip
 
-      - name: Extract V9.8 source
+      - name: Extract V10.0 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Krukainoi-Dual-Camera-V9.8-Focus-Performance.zip"
+          ZIP="Krukainoi-Dual-Camera-V10.0-Energy-Quality.zip"
           test -s "$ZIP"
           unzip -t "$ZIP" >/dev/null
           rm -rf extracted
           unzip -oq "$ZIP" -d extracted
           ROOT="extracted/Krukainoi-Dual-Camera"
           test -f "$ROOT/project.yml"
-          grep -Fq '9.8.0' "$ROOT/App/Info.plist"
+          grep -Fq '10.0.0' "$ROOT/App/Info.plist"
 
-      - name: Verify V9.8 layout and quality controls
+      - name: Verify V10.0 layout and quality controls
         shell: bash
         run: |
           set -euo pipefail
           exec > >(tee "$GITHUB_WORKSPACE/verify.log") 2>&1
           cd extracted/Krukainoi-Dual-Camera
-          python3 Tools/verify_v98.py
+          python3 Tools/verify_v100.py
           xcrun --sdk macosx swiftc App/UI/CameraViewportGeometry.swift Tools/ViewportTests.swift -o /tmp/viewport-tests
           /tmp/viewport-tests
           xcrun --sdk macosx swiftc App/Camera/PhotoQuality.swift Tools/QualityTests.swift -o /tmp/quality-tests
@@ -105,6 +105,8 @@ jobs:
           /tmp/preview-stability-tests
           xcrun --sdk macosx swiftc App/Camera/FocusUpgradePolicy.swift Tools/FocusUpgradeTests.swift -o /tmp/focus-upgrade-tests
           /tmp/focus-upgrade-tests
+          xcrun --sdk macosx swiftc App/Camera/EnergyFPSPolicy.swift Tools/EnergyFPSTests.swift -o /tmp/energy-fps-tests
+          /tmp/energy-fps-tests
 
       - name: Set up XcodeGen
         shell: bash
@@ -139,21 +141,21 @@ jobs:
           lipo -verify_arch arm64 "$APP/KrukainoiDualCamera"
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry KrukainoiDualCamera-V9.8-unsigned.ipa Payload)
-          unzip -t dist/KrukainoiDualCamera-V9.8-unsigned.ipa >/dev/null
+          (cd dist && zip -qry KrukainoiDualCamera-V10.0-unsigned.ipa Payload)
+          unzip -t dist/KrukainoiDualCamera-V10.0-unsigned.ipa >/dev/null
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V9.8-IPA
-          path: dist/KrukainoiDualCamera-V9.8-unsigned.ipa
+          name: Krukainoi-DualCamera-V10.0-IPA
+          path: dist/KrukainoiDualCamera-V10.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Krukainoi-DualCamera-V9.8-Build-Log
+          name: Krukainoi-DualCamera-V10.0-Build-Log
           path: |
             build.log
             verify.log
@@ -165,12 +167,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v9.8.0.${GITHUB_RUN_NUMBER}"
-          IPA="dist/KrukainoiDualCamera-V9.8-unsigned.ipa"
+          TAG="v10.0.0.${GITHUB_RUN_NUMBER}"
+          IPA="dist/KrukainoiDualCamera-V10.0-unsigned.ipa"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" \
-              --title "Krukainoi Dual Camera $TAG - Focus Performance" \
-              --notes "V9.8: crop-aware tap focus for main/PiP/split, targeted AF, continuous ROI and smooth video AF, bounded native still focus readiness, conservative tele fallback and deduplicated diagnostics. V9.3 Cool Preview retained. Hardware validation required."
+              --title "Krukainoi Dual Camera $TAG - Energy Quality" \
+              --notes "V10.0: elapsed-time FPS counters, unique completed GPU revisions, accepted writer sample timing, Low Power Mode preview and idle sensor caps, V9.8 focus retained. Hardware validation required."
           fi
